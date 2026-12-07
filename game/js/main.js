@@ -5,6 +5,7 @@ import { makeMatch, resetKickoff, advanceClock, clockText, gradeMatch, makePenal
 import { stepBall, bouncePosts, keepOnPitch, separate, outOfBounds, dist, clamp } from './physics.js';
 import { runTeamAi, aiPenaltyKeeper, aiPenaltyKick, releaseBall } from './ai.js';
 import { drawGame } from './render.js';
+import { updateCamera, screenToWorld } from './camera.js';
 import { makeInput, bindInput, moveVector, drainPressed, switchActive, clickSelect } from './input.js';
 import { ensureAudio, sfxWhistle, sfxKick, sfxPost, sfxCheer, sfxSave, sfxPass, sfxClick } from './audio.js';
 import { stageShot } from './shots.js';
@@ -394,7 +395,10 @@ function handleActions(actions) {
   }
   if (input.mouse.clicked) {
     input.mouse.clicked = false;
-    if (m.phase === 'play' && !m.paused) clickSelect(m, input.mouse.x, input.mouse.y);
+    if (m.phase === 'play' && !m.paused) {
+      const w = screenToWorld(m.cam, input.mouse.x, input.mouse.y);
+      clickSelect(m, w.x, w.y);
+    }
   }
 }
 
@@ -425,6 +429,7 @@ function frame(now) {
   if (shotNum >= 1 && shotNum <= 4) {
     // Frozen staged frame: only effects drift, so the shot is stable.
     updateEffects(dt);
+    updateCamera(m, dt);
     drawGame(ctx, m, t, selectedDiff);
     requestAnimationFrame(frame);
     return;
@@ -456,6 +461,7 @@ function frame(now) {
     }
     updateEffects(dt);
   }
+  updateCamera(m, dt);
   drawGame(ctx, m, t, selectedDiff);
   requestAnimationFrame(frame);
 }

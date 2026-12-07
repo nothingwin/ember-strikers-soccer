@@ -2,6 +2,7 @@
 // One canvas, no images — every pixel is drawn from the state each frame.
 import { VIEW, PITCH, PALETTE, CROWD, STAMINA, HOME_TEAM, AWAY_TEAM } from './config.js';
 import { clockText, possessionPct, manOfMatch } from './state.js';
+import { applyCamera } from './camera.js';
 
 export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -22,10 +23,20 @@ function crowdDots(ctx, m, seedBase, x0, y0, w, h, count, t) {
     const jump = m.crowdExcite > 0
       ? Math.abs(Math.sin(t * 9 + i * 0.7)) * CROWD.jump * m.crowdExcite : 0;
     const color = PALETTE.crowdDot[i % PALETTE.crowdDot.length];
+    const px = x0 + 4 + fx * (w - 8), py = y0 + 4 + fy * (h - 8) - jump;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x0 + 4 + fx * (w - 8), y0 + 4 + fy * (h - 8) - jump, 2.6, 0, Math.PI * 2);
+    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
     ctx.fill();
+    // When the crowd erupts, every fifth fan throws both arms up.
+    if (m.crowdExcite > 0.6 && i % 5 === 0) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px - 2.5, py - 2); ctx.lineTo(px - 4, py - 7);
+      ctx.moveTo(px + 2.5, py - 2); ctx.lineTo(px + 4, py - 7);
+      ctx.stroke();
+    }
   }
 }
 
@@ -145,14 +156,25 @@ export function drawPlayer(ctx, m, p, isActive, t) {
   const stretched = fallen || diving;
   ctx.fillStyle = team.color;
   ctx.beginPath();
-  if (stretched) ctx.ellipse(0, 0, 20, 9, 0, 0, Math.PI * 2);
-  else ctx.arc(0, 0, 13, 0, Math.PI * 2);
+  if (stretched) ctx.ellipse(0, 0, 22, 10, 0, 0, Math.PI * 2);
+  else ctx.arc(0, 0, 15, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = team.trim;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  if (stretched) ctx.ellipse(0, 0, 20, 9, 0, 0, Math.PI * 2);
-  else ctx.arc(0, 0, 13, 0, Math.PI * 2);
+  if (stretched) ctx.ellipse(0, 0, 22, 10, 0, 0, Math.PI * 2);
+  else ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.stroke();
+  // Direction tick: which way the player is running (or facing the goal
+  // when standing still), so movement reads in a still frame.
+  const spd = Math.hypot(p.vx, p.vy);
+  const dir = spd > 20 ? Math.atan2(p.vy, p.vx)
+    : (p.team === 'home' ? 0 : Math.PI);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(Math.cos(dir) * 15, Math.sin(dir) * 15);
+  ctx.lineTo(Math.cos(dir) * 20, Math.sin(dir) * 20);
   ctx.stroke();
   // Head dot and shirt number.
   ctx.fillStyle = p.team === 'home' ? PALETTE.homeSkin : PALETTE.awaySkin;
@@ -160,7 +182,7 @@ export function drawPlayer(ctx, m, p, isActive, t) {
   ctx.arc(0, -4, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(p.num), 0, 6);
@@ -173,16 +195,20 @@ export function drawPlayer(ctx, m, p, isActive, t) {
     ctx.stroke();
   }
   ctx.restore();
-  // Name tag under the active player.
-  if (isActive) {
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    roundRect(ctx, p.x - 26, p.y + 22, 52, 16, 4);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 10px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(p.name.toUpperCase(), p.x, p.y + 30);
-  }
+  // Name tag under the active player — drawn after every player, so no
+  // teammate drawn later can cover it.
+  if (isActive) drawActiveTag(ctx, p);
+}
+
+// The active player's name tag, drawn in its own pass after all players.
+export function drawActiveTag(ctx, p) {
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  roundRect(ctx, p.x - 26, p.y + 22, 52, 16, 4);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(p.name.toUpperCase(), p.x, p.y + 30);
 }
 
 // The ball: a shrinking shadow on the grass, the ball itself riding above it
@@ -191,13 +217,15 @@ export function drawBall(ctx, m) {
   const b = m.ball;
   const h = b.z;
   const scale = 1 + h / 260;
-  // Trail.
+  const speed = Math.hypot(b.vx, b.vy);
+  // Trail: brighter and wider than before, so a pass or shot reads as a
+  // visible line even when the frame is shrunk to a contact-sheet cell.
   for (let i = 0; i < b.trail.length; i++) {
     const tp = b.trail[i];
-    const a = (i / b.trail.length) * 0.35;
+    const a = 0.15 + (i / b.trail.length) * 0.45;
     ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(tp.x, tp.y - tp.z * 0.9, 3 + (i / b.trail.length) * 3, 0, Math.PI * 2);
+    ctx.arc(tp.x, tp.y - tp.z * 0.9, 3.5 + (i / b.trail.length) * 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
   // Shadow stays on the ground and shrinks as the ball climbs.
@@ -206,27 +234,70 @@ export function drawBall(ctx, m) {
   ctx.beginPath();
   ctx.ellipse(b.x, b.y + 4, shR, shR * 0.45, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Speed lines behind a fast ball.
+  if (speed > 300) {
+    const ang = Math.atan2(b.vy, b.vx);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) {
+      const off = (k - 1) * 7;
+      const px = Math.cos(ang + Math.PI / 2) * off, py = Math.sin(ang + Math.PI / 2) * off;
+      ctx.beginPath();
+      ctx.moveTo(b.x - Math.cos(ang) * 12 + px, b.y - h * 0.9 - Math.sin(ang) * 12 + py);
+      ctx.lineTo(b.x - Math.cos(ang) * 26 + px, b.y - h * 0.9 - Math.sin(ang) * 26 + py);
+      ctx.stroke();
+    }
+  }
   // Ball.
   ctx.save();
   ctx.translate(b.x, b.y - h * 0.9);
   ctx.scale(scale, scale);
+  // Glow halo when the ball is flying fast — it must be findable at a glance.
+  if (speed > 250 || h > 30) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.fillStyle = PALETTE.ball;
   ctx.beginPath();
-  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.arc(0, 0, 9, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = PALETTE.ballPanel;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.arc(0, 0, 9, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = PALETTE.ballPanel;
   ctx.beginPath();
-  ctx.arc(-1, -1, 2.2, 0, Math.PI * 2);
+  ctx.arc(-1.5, -1.5, 2.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(3.5, 3, 1.6, 0, Math.PI * 2);
+  ctx.arc(4.5, 3.5, 2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+// Floodlight atmosphere: warm light pools at the four corners and a soft
+// vignette, so the pitch reads as a night game under lights, not flat grass.
+export function drawLights(ctx, m) {
+  for (const [lx, ly] of [
+    [PITCH.x, PITCH.y], [PITCH.x + PITCH.w, PITCH.y],
+    [PITCH.x, PITCH.y + PITCH.h], [PITCH.x + PITCH.w, PITCH.y + PITCH.h],
+  ]) {
+    const g = ctx.createRadialGradient(lx, ly, 40, lx, ly, 420);
+    g.addColorStop(0, 'rgba(255,244,200,0.10)');
+    g.addColorStop(1, 'rgba(255,244,200,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(PITCH.x - 20, PITCH.y - 20, PITCH.w + 40, PITCH.h + 40);
+  }
+  const vg = ctx.createRadialGradient(
+    VIEW.w / 2, VIEW.h / 2, VIEW.h * 0.42, VIEW.w / 2, VIEW.h / 2, VIEW.w * 0.62);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(6,10,20,0.22)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, VIEW.w, VIEW.h);
 }
 
 // Confetti burst pieces, spawned on a goal.
@@ -418,6 +489,8 @@ export function drawFullTime(ctx, m) {
 // Penalty shootout screen: spots, aim arrow, running tally.
 export function drawPenalties(ctx, m) {
   const pen = m.pens;
+  ctx.save();
+  applyCamera(ctx, m);
   drawStands(ctx, m, 0);
   drawPitch(ctx, m);
   drawGoals(ctx);
@@ -425,15 +498,17 @@ export function drawPenalties(ctx, m) {
   const spotX = PITCH.x + 84;
   // Kicker at the spot, keeper on the line.
   ctx.fillStyle = '#e8491d';
-  ctx.beginPath(); ctx.arc(spotX, gy, 13, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.beginPath(); ctx.arc(spotX, gy, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.fillText('9', spotX, gy + 4);
   ctx.fillStyle = '#25406e';
-  ctx.beginPath(); ctx.arc(PITCH.x + 16, gy + pen.aim * 34, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(PITCH.x + 16, gy + pen.aim * 34, 15, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.fillText('1', PITCH.x + 16, gy + pen.aim * 34 + 4);
   // Ball on the spot.
   ctx.fillStyle = '#f8f9fa';
-  ctx.beginPath(); ctx.arc(spotX + 18, gy, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(spotX + 18, gy, 9, 0, Math.PI * 2); ctx.fill();
+  drawLights(ctx, m);
+  ctx.restore();
   drawHud(ctx, m);
   ctx.fillStyle = 'rgba(10,14,24,0.78)';
   ctx.fillRect(0, VIEW.h / 2 - 78, VIEW.w, 156);
@@ -455,24 +530,25 @@ export function drawPenalties(ctx, m) {
   }
 }
 
-// One full frame: stands, pitch, goals, players, ball, effects, HUD, overlays.
+// One full frame: world (under the action camera), then HUD and overlays
+// in screen space so the scoreboard never zooms away.
 export function drawGame(ctx, m, t, selectedDiff) {
   ctx.save();
-  if (m.shake > 0) {
-    ctx.translate((m.rng() - 0.5) * m.shake * 8, (m.rng() - 0.5) * m.shake * 8);
-  }
+  applyCamera(ctx, m);
   drawStands(ctx, m, t);
   drawPitch(ctx, m);
   drawGoals(ctx);
   const all = [...m.away, ...m.home];
   all.sort((a, b) => a.y - b.y);
   for (const p of all) drawPlayer(ctx, m, p, p === m.active && m.phase !== 'menu', t);
+  if (m.phase !== 'menu' && m.active) drawActiveTag(ctx, m.active);
   drawBall(ctx, m);
   drawConfetti(ctx, m);
+  drawLights(ctx, m);
+  ctx.restore();
   drawHud(ctx, m);
   drawNotice(ctx, m);
   drawBanner(ctx, m);
-  ctx.restore();
   if (m.phase === 'menu') drawMenu(ctx, m, selectedDiff);
   if (m.phase === 'fulltime') drawFullTime(ctx, m);
   if (m.phase === 'penalties') drawPenalties(ctx, m);

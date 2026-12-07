@@ -2,6 +2,7 @@
 // One object per match, built fresh at kickoff so restarts are clean.
 import { PITCH, FORMATION, KICKOFF_SPOTS, MATCH, STAMINA, HOME_TEAM, AWAY_TEAM } from './config.js';
 import { makeRng, GAME_SEED, hashSeed } from './rng.js';
+import { makeCamera } from './camera.js';
 
 export function pitchX(frac) { return PITCH.x + frac * PITCH.w; }
 export function pitchY(frac) { return PITCH.y + frac * PITCH.h; }
@@ -45,6 +46,7 @@ export function makeMatch(difficultyKey) {
     scorer: null, conceding: null,
     banner: null, bannerT: 0,
     shake: 0, crowdExcite: 0, confetti: [],
+    cam: makeCamera(), // action camera: zoom follows the ball (render only)
     outText: null, outT: 0,
     paused: false, muted: false,
     pens: null, // penalty shootout state, built at full-time on a draw
