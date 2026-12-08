@@ -29,13 +29,17 @@ export function updateCamera(m, dt) {
   if (!m.cam || m.cam.frozen) return;
   const cam = m.cam;
   let tx = VIEW.w / 2, ty = VIEW.h / 2, tz = 1;
-  if (m.phase === 'play' || m.phase === 'kickoff' || m.phase === 'goal') {
+  if (m.phase === 'menu' && m.demo) {
+    // Attract match: keep the whole pitch framed while the demo plays.
+    tx = m.ball.x; ty = m.ball.y; tz = 1.0;
+  } else if (m.phase === 'play' || m.phase === 'kickoff' || m.phase === 'goal') {
     tx = m.ball.x; ty = m.ball.y;
     const attacking = Math.abs(m.ball.x - VIEW.w / 2) > 220;
     tz = m.phase === 'goal' ? 1.5 : attacking ? 1.35 : 1.12;
   }
   const kc = 1 - Math.exp(-3 * dt);
-  const kz = 1 - Math.exp(-2 * dt);
+  // The opening kickoff gets a slower, cinematic push-in from wide.
+  const kz = 1 - Math.exp(-(m.kickoffLong ? 1.1 : 2) * dt);
   cam.cx += (tx - cam.cx) * kc;
   cam.cy += (ty - cam.cy) * kc;
   cam.zoom += (tz - cam.zoom) * kz;

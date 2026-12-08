@@ -26,7 +26,11 @@ export function makeMatch(difficultyKey) {
   const away = AWAY_TEAM.players.map((d, i) => makePlayer(AWAY_TEAM, d, i, false));
   return {
     rng, difficultyKey,
-    mode: 'FULL', // FULL | BLITZ | GOLDEN — picked on the menu (keys 4/5/6)
+    mode: 'FULL',
+    cup: null, // CUP RUN stage for this match: 'SEMI' | 'FINAL' | null
+    cupNote: null, // cup outcome to show at full time (set by resolveCup)
+    weather: 'CLEAR', // or 'RAIN' — a wet pitch changes the ball (physics.js) // FULL | BLITZ | GOLDEN — picked on the menu (keys 4/5/6)
+    demo: false, // true while the menu's attract match plays itself
     matchMinutes: MATCH.fullMinutes,
     phase: 'menu', // menu | kickoff | play | goal | halftime | fulltime | penalties | shootoutEnd
     phaseT: 0,
@@ -51,6 +55,12 @@ export function makeMatch(difficultyKey) {
     shake: 0, crowdExcite: 0, confetti: [],
     cam: makeCamera(), // action camera: zoom follows the ball (render only)
     outText: null, outT: 0,
+    comm: null, // commentary ticker line { text, t } — see commentary.js
+    commLate: false, // the late-game line is said once per match
+    rec: [], // rolling snapshot buffer of open play, feeds the goal replay    replay: null, // { frames, dur, side, scorer } while a replay is queued
+    replayActive: false,
+    kickoffLong: false, // first kickoff only: longer, with the lineup card
+    tactic: 'BALANCED', // home shape chosen at the half-time team talk
     paused: false, muted: false,
     pens: null, // penalty shootout state, built at full-time on a draw
     grade: null,
@@ -122,7 +132,7 @@ export function gradeMatch(m) {
 export function manOfMatch(m) {
   let best = m.home[4]; let bestScore = -1;
   for (const p of m.home) {
-    const goals = m.stats.goalsHome.filter((g) => g === p.name).length;
+    const goals = m.stats.goalsHome.filter((g) => g.name === p.name).length;
     const score = goals * 10 + (p.role === 'keeper' ? m.stats.savesHome * 3 : 0);
     if (score > bestScore) { bestScore = score; best = p; }
   }

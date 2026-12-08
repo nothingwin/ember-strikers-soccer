@@ -19,7 +19,8 @@ const KEYMAP = {
   KeyP: 'pause', KeyM: 'mute', KeyR: 'restart',
   Enter: 'confirm',
   Digit1: 'diff1', Digit2: 'diff2', Digit3: 'diff3',
-  Digit4: 'mode4', Digit5: 'mode5', Digit6: 'mode6',
+  Digit4: 'mode4', Digit5: 'mode5', Digit6: 'mode6', Digit7: 'mode7',
+  Digit8: 'wx8', Digit9: 'wx9',
 };
 
 export function bindInput(input, canvas) {

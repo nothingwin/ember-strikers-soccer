@@ -17,8 +17,11 @@ export function stepBall(m, dt) {
     b.vx = 0; b.vy = 0; b.vz = 0; b.spin = 0;
     b.trail.push({ x: b.x, y: b.y, z: 0 });
   } else {
-    b.vx *= Math.pow(SPEED.ballRoll, dt * 60);
-    b.vy *= Math.pow(SPEED.ballRoll, dt * 60);
+    // Wet pitch: rain roughly halves the roll resistance, so passes skid
+    // on and shots stay alive longer (R25 weather).
+    const roll = m.weather === 'RAIN' ? 1 - (1 - SPEED.ballRoll) * 0.45 : SPEED.ballRoll;
+    b.vx *= Math.pow(roll, dt * 60);
+    b.vy *= Math.pow(roll, dt * 60);
     // Swerve: a spinning ball in the air bends sideways, banana-shot style.
     if (b.z > 0 && b.spin) {
       const sp = Math.hypot(b.vx, b.vy) || 1;

@@ -9,6 +9,7 @@ import { updateCamera, screenToWorld } from './camera.js';
 import { makeInput, bindInput, moveVector, drainPressed, switchActive, clickSelect } from './input.js';
 import { ensureAudio, sfxWhistle, sfxKick, sfxPost, sfxCheer, sfxSave, sfxPass, sfxClick, sfxGasp, setCrowdIntensity } from './audio.js';
 import { stageShot } from './shots.js';
+import { say } from './commentary.js';
 import { range, bell } from './rng.js';
 
 const canvas = document.getElementById('game');
@@ -20,9 +21,17 @@ const params = new URLSearchParams(location.search);
 const shotNum = parseInt(params.get('shot') || '0', 10) || 0;
 
 let m = makeMatch('PRO');
+m.demo = true; // the menu opens over a live attract match
+resetKickoff(m, true);
+m.phase = 'menu';
 let input = makeInput();
 let selectedDiff = 'PRO';
 let selectedMode = 'FULL';
+let selectedWeather = 'CLEAR';
+// CUP RUN ladder (module-level: it spans two matches). Win the SEMI at
+// PRO to reach the FINAL at LEGEND; any loss sends the run back to zero.
+let cupStage = null;
+let cupWon = false;
 let t = 0;
 let last = performance.now();
 
@@ -37,6 +46,7 @@ window.__ember = {
   setClock(min, sec) { m.clockMinutes = min; m.clockSeconds = sec; },
   press(action) { input.pressed.push(action); },
   keys: input.keys,
+  get cup() { return { stage: cupStage, won: cupWon }; },
 };
 
 if (shotNum >= 1 && shotNum <= 4) {
@@ -46,18 +56,65 @@ if (shotNum >= 1 && shotNum <= 4) {
   m.phase = 'menu';
 }
 
+// Attract mode: while the menu is up, the two sides play a demo match
+// behind it — both teams fully AI-driven, goals counted, and the clock
+// quietly resets at 90 so the show never ends. Pure presentation: the
+// real match is rebuilt from scratch by startMatch.
+function updateDemo(dt) {
+  advanceClock(m, dt);
+  runTeamAi(m, 'home', dt);
+  runTeamAi(m, 'away', dt);
+  for (const q of [...m.home, ...m.away]) keepOnPitch(q);
+  separate([...m.home, ...m.away]);
+  const goal = stepBall(m, dt);
+  bouncePosts(m);
+  checkKeeperSave();
+  checkPickup();
+  if (goal === 'goal-home' || goal === 'goal-away') {
+    const side = goal === 'goal-home' ? 'home' : 'away';
+    if (side === 'home') m.scoreHome++; else m.scoreAway++;
+    m.crowdExcite = 1;
+    resetKickoff(m, side !== 'home'); // conceding side restarts
+    m.phase = 'menu';
+  } else {
+    const out = outOfBounds(m);
+    if (out) handleOut(out);
+  }
+  if (m.clockMinutes >= m.matchMinutes) {
+    m.clockMinutes = 0; m.clockSeconds = 0;
+    m.scoreHome = 0; m.scoreAway = 0;
+    resetKickoff(m, true);
+    m.phase = 'menu';
+  }
+}
+
 function startMatch(diffKey) {
+  if (selectedMode === 'CUP') {
+    // The cup sets its own difficulty: PRO semi, LEGEND final.
+    if (!cupStage) cupStage = 'SEMI';
+    diffKey = cupStage === 'FINAL' ? 'LEGEND' : 'PRO';
+  }
   selectedDiff = diffKey;
   m = makeMatch(diffKey);
   m.difficultyKey = diffKey;
-  m.mode = selectedMode;
+  m.mode = selectedMode === 'CUP' ? 'FULL' : selectedMode;
+  if (selectedMode === 'CUP') m.cup = cupStage;
+  m.weather = selectedWeather;
   m.matchMinutes = selectedMode === 'BLITZ' ? 30 : MATCH.fullMinutes;
   resetKickoff(m, true);
   m.phase = 'kickoff'; m.phaseT = 0;
-  m.banner = 'KICK OFF'; m.bannerSub = 'EMBER STRIKERS vs ASH ROVERS';
+  // First-minute hook: the opening kickoff runs long — the camera starts
+  // wide and pushes in while the lineup card introduces both teams.
+  m.kickoffLong = true;
+  m.cam.cx = VIEW.w / 2; m.cam.cy = VIEW.h / 2; m.cam.zoom = 0.8;
+  m.banner = 'KICK OFF';
+  m.bannerSub = m.cup === 'SEMI' ? 'CUP RUN — SEMI-FINAL'
+    : m.cup === 'FINAL' ? 'CUP RUN — THE FINAL'
+    : 'EMBER STRIKERS vs ASH ROVERS';
   m.bannerColor = '#ffb703'; m.bannerT = 0;
   ensureAudio(m.muted);
   sfxWhistle(false);
+  say(m, 'kickoff');
 }
 
 // Human pass: to the teammate best lined up with the movement direction.
@@ -114,6 +171,7 @@ function humanTackle(slide) {
     m.ball.lastTouch = 'home';
     m.outText = slide ? 'SLIDE TACKLE!' : 'TACKLE!'; m.outT = 0.9;
     sfxSave();
+    say(m, 'tackle');
     return;
   }
   p.down = slide ? 0.9 : 0.5;
@@ -122,6 +180,7 @@ function humanTackle(slide) {
     m.outText = 'FOUL!'; m.outT = 1.1;
     carrier.vx = 0; carrier.vy = 0;
     sfxWhistle(false);
+    say(m, 'foul');
   } else {
     m.outText = 'MISSED!'; m.outT = 0.7;
   }
@@ -150,12 +209,13 @@ function humanShoot() {
 
 // A goal happened: score it, celebrate, then reset for the next kickoff.
 function onGoal(scorer, side) {
+  const entry = { name: scorer.name, min: Math.max(1, Math.floor(m.clockMinutes)) };
   if (side === 'home') {
     m.scoreHome++;
-    m.stats.goalsHome.push(scorer.name);
+    m.stats.goalsHome.push(entry);
   } else {
     m.scoreAway++;
-    m.stats.goalsAway.push(scorer.name);
+    m.stats.goalsAway.push(entry);
   }
   m.scorer = scorer;
   scorer.celebrate = 99;
@@ -169,6 +229,17 @@ function onGoal(scorer, side) {
   m.netFx = { side: side === 'home' ? 'right' : 'left', t: 0 };
   spawnConfetti(side);
   sfxCheer();
+  say(m, 'goal', scorer.name);
+  // Queue the instant replay: the last ~1.6 s of open play, replayed in
+  // slow motion inside the goal phase (needs a real run-up to exist).
+  if (m.rec.length >= 40) {
+    m.replay = {
+      frames: m.rec.slice(-96), dur: 1.9, side,
+      scorer: `${scorer.name.toUpperCase()} #${scorer.num}`,
+      score: `${m.scoreHome} - ${m.scoreAway}`,
+    };
+  }
+  m.rec = [];
   // The conceding keeper drops to the turf.
   const keeper = side === 'home' ? m.away[0] : m.home[0];
   keeper.down = 2.5;
@@ -209,6 +280,7 @@ function handleOut(kind) {
       m.outText = 'SO CLOSE!'; m.outT = 1.3;
       m.crowdExcite = Math.max(m.crowdExcite, 0.7);
       sfxGasp();
+      say(m, 'nearmiss');
     }
   } else cornerKick(atkSide, kind);
 }
@@ -277,6 +349,7 @@ function cornerKick(atkSide, end) {
   if (atkSide === 'home') m.stats.cornersHome++;
   else m.stats.cornersAway++;
   m.outText = 'CORNER KICK'; m.outT = 1.4;
+  say(m, 'corner');
 }
 
 // The loose ball can be picked up by whoever reaches it first.
@@ -333,6 +406,7 @@ function checkKeeperSave() {
       else m.stats.savesAway++;
       m.outText = 'GREAT SAVE!'; m.outT = 1.2;
       sfxSave();
+      say(m, 'save');
       keeper.dive = 0;
       return;
     }
@@ -344,6 +418,7 @@ function checkKeeperSave() {
       else m.stats.savesAway++;
       m.outText = 'SAFE HANDS!'; m.outT = 1.0;
       sfxSave();
+      say(m, 'catch');
       return;
     }
   }
@@ -381,6 +456,7 @@ function updatePlay(dt) {
   runTeamAi(m, 'home', dt);
   runTeamAi(m, 'away', dt);
   if (m.whistleFx) { sfxWhistle(false); m.whistleFx = false; }
+  if (m.sayFx) { say(m, m.sayFx); m.sayFx = null; }
   for (const q of [...m.home, ...m.away]) {
     keepOnPitch(q);
     if (q !== m.active) {
@@ -397,6 +473,7 @@ function updatePlay(dt) {
       m.shake = Math.max(m.shake, 0.25);
       m.crowdExcite = Math.max(m.crowdExcite, 0.6);
       sfxGasp();
+      say(m, 'post');
     }
   }
   checkKeeperSave();
@@ -421,6 +498,13 @@ function updatePlay(dt) {
     m.banner = 'HALF TIME'; m.bannerSub = `${m.scoreHome} - ${m.scoreAway}`;
     m.bannerColor = '#ffffff'; m.bannerT = 0;
     sfxWhistle(true);
+    say(m, 'halftime');
+  }
+  // Late and level (or one in it): the commentary says it once.
+  if (!m.commLate && m.clockMinutes >= 80
+      && Math.abs(m.scoreHome - m.scoreAway) <= 1 && m.phase === 'play') {
+    m.commLate = true;
+    say(m, 'late');
   }
   if (m.clockMinutes >= m.matchMinutes) {
     endMatch();
@@ -435,6 +519,21 @@ function scorerOf(m, side) {
   return team[4];
 }
 
+// CUP RUN resolution: called once when a cup match produces a winner
+// (at the whistle, or when the shootout decides). Advances or resets
+// the ladder and leaves a note for the full-time screen.
+function resolveCup(winner) {
+  if (!m.cup) return;
+  if (m.cup === 'SEMI') {
+    if (winner === 'home') { cupStage = 'FINAL'; m.cupNote = 'semi-won'; }
+    else { cupStage = null; m.cupNote = 'cup-over'; }
+  } else if (m.cup === 'FINAL') {
+    if (winner === 'home') { cupWon = true; m.cupNote = 'champion'; }
+    else m.cupNote = 'cup-over';
+    cupStage = null;
+  }
+}
+
 // The whistle at 90:00 — full-time, or penalties when level.
 function endMatch() {
   m.ball.vx = 0; m.ball.vy = 0; m.ball.vz = 0;
@@ -444,7 +543,9 @@ function endMatch() {
     m.pens = makePenalties();
     m.phase = 'penalties'; m.phaseT = 0;
     m.banner = null;
+    say(m, 'pens');
   } else {
+    resolveCup(m.scoreHome > m.scoreAway ? 'home' : 'away');
     m.phase = 'fulltime'; m.phaseT = 0;
     m.banner = 'FULL TIME';
     m.bannerSub = `${m.scoreHome} - ${m.scoreAway}`;
@@ -465,6 +566,7 @@ function updatePenalties(dt, actions) {
     pen.state = 'aim';
     pen.stateT = 0;
     if (pen.result) {
+      resolveCup(pen.result);
       m.phase = 'fulltime'; m.phaseT = 0;
       m.banner = null;
       return;
@@ -533,6 +635,9 @@ function handleActions(actions) {
       if (a === 'mode4') selectedMode = 'FULL';
       if (a === 'mode5') selectedMode = 'BLITZ';
       if (a === 'mode6') selectedMode = 'GOLDEN';
+      if (a === 'mode7') selectedMode = 'CUP';
+      if (a === 'wx8') selectedWeather = 'CLEAR';
+      if (a === 'wx9') selectedWeather = 'RAIN';
       if (a === 'confirm') { sfxClick(); startMatch(selectedDiff); }
       continue;
     }
@@ -542,6 +647,13 @@ function handleActions(actions) {
     }
     if (m.phase === 'penalties') {
       // Aim and shoot are handled inside updatePenalties.
+      continue;
+    }
+    if (m.phase === 'halftime') {
+      // The team talk: 1/2/3 pick the second-half shape for the home side.
+      if (a === 'diff1') { m.tactic = 'ATTACK'; sfxClick(); say(m, 'talk-attack'); }
+      if (a === 'diff2') { m.tactic = 'BALANCED'; sfxClick(); say(m, 'talk-balanced'); }
+      if (a === 'diff3') { m.tactic = 'DEFEND'; sfxClick(); say(m, 'talk-defend'); }
       continue;
     }
     if (a === 'pause') {
@@ -600,8 +712,39 @@ function updateEffects(dt) {
   if (m.shake > 0) m.shake = Math.max(0, m.shake - dt * 1.6);
   if (m.banner) m.bannerT += dt;
   if (m.outT > 0) m.outT -= dt;
+  if (m.comm && m.comm.t > 0) m.comm.t -= dt;
   for (const p of [...m.home, ...m.away]) {
     if (p.celebrate > 0) p.celebrate -= dt;
+  }
+}
+
+// Record one frame of open play for the goal replay buffer.
+function recordFrame() {
+  m.rec.push({
+    b: [m.ball.x, m.ball.y, m.ball.z],
+    p: [...m.home, ...m.away].map((q) => [q.x, q.y]),
+  });
+  if (m.rec.length > 600) m.rec.shift();
+}
+
+// Drive every body to its recorded spot, `f` of the way through the
+// replay. The camera follows the replayed ball on its own (goal zoom).
+function applyReplay(f) {
+  const frames = m.replay.frames;
+  const pos = Math.min(0.999, Math.max(0, f)) * (frames.length - 1);
+  const i0 = Math.floor(pos);
+  const i1 = Math.min(frames.length - 1, i0 + 1);
+  const k = pos - i0;
+  const A = frames[i0]; const B = frames[i1];
+  m.ball.x = A.b[0] + (B.b[0] - A.b[0]) * k;
+  m.ball.y = A.b[1] + (B.b[1] - A.b[1]) * k;
+  m.ball.z = A.b[2] + (B.b[2] - A.b[2]) * k;
+  m.ball.trail = [];
+  const all = [...m.home, ...m.away];
+  for (let i = 0; i < all.length; i++) {
+    all[i].x = A.p[i][0] + (B.p[i][0] - A.p[i][0]) * k;
+    all[i].y = A.p[i][1] + (B.p[i][1] - A.p[i][1]) * k;
+    all[i].vx = 0; all[i].vy = 0; all[i].celebrate = 0;
   }
 }
 
@@ -615,24 +758,41 @@ function frame(now) {
     // Frozen staged frame: only effects drift, so the shot is stable.
     updateEffects(dt);
     updateCamera(m, dt);
-    drawGame(ctx, m, t, selectedDiff, selectedMode);
+    drawGame(ctx, m, t, selectedDiff, selectedMode, selectedWeather);
     requestAnimationFrame(frame);
     return;
   }
   if (!m.paused) {
-    if (m.phase === 'kickoff') {
+    if (m.phase === 'menu') {
+      updateDemo(dt);
+    } else if (m.phase === 'kickoff') {
       m.phaseT += dt;
-      if (m.phaseT > MATCH.kickoffSeconds) {
+      const limit = m.kickoffLong ? 2.6 : MATCH.kickoffSeconds;
+      if (m.phaseT > limit) {
         m.phase = 'play'; m.phaseT = 0;
         m.banner = null;
+        m.kickoffLong = false;
       }
     } else if (m.phase === 'play') {
+      recordFrame();
       updatePlay(dt);
     } else if (m.phase === 'goal') {
       m.phaseT += dt;
       advanceClock(m, dt * 0.2);
-      if (m.phaseT > MATCH.goalCelebrateSeconds) {
+      // Goal sequence: a short celebration with the banner, then the
+      // instant replay in slow motion, then the restart. Without a
+      // replay (too little open play recorded) the classic timing runs.
+      const celebrate = 1.3;
+      const total = m.replay ? celebrate + m.replay.dur : MATCH.goalCelebrateSeconds;
+      m.replayActive = !!m.replay && m.phaseT >= celebrate && m.phaseT < total;
+      if (m.replayActive) {
         m.banner = null;
+        applyReplay((m.phaseT - celebrate) / m.replay.dur);
+      }
+      if (m.phaseT > total) {
+        m.banner = null;
+        m.replay = null;
+        m.replayActive = false;
         // GOLDEN GOAL: the first goal is the last act of the match.
         if (m.mode === 'GOLDEN') endMatch();
         else resetKickoff(m, m.kickoffSide === 'home');
@@ -649,7 +809,7 @@ function frame(now) {
     updateEffects(dt);
   }
   updateCamera(m, dt);
-  drawGame(ctx, m, t, selectedDiff, selectedMode);
+  drawGame(ctx, m, t, selectedDiff, selectedMode, selectedWeather);
   requestAnimationFrame(frame);
 }
 

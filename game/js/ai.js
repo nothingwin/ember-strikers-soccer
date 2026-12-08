@@ -78,7 +78,7 @@ export function runTeamAi(m, side, dt) {
   }
 
   for (const p of mine) {
-    if (p === m.active && side === 'home') continue; // human drives this one
+    if (p === m.active && side === 'home' && !m.demo) continue; // human drives this one (not in the menu demo)
     if (p.down > 0) { p.down -= dt; continue; }
     if (p.role === 'keeper') { keeperMove(m, p, side, diff, dt); continue; }
     if (carrier === p) { carrierMove(m, p, side, diff, dt); continue; }
@@ -198,6 +198,12 @@ export function shapeShift(m, side, p) {
   let shift = 0;
   if (mine < theirs && m.clockMinutes >= 60) shift = 0.10;
   else if (mine > theirs && m.clockMinutes >= 70) shift = -0.08;
+  // Half-time team talk (R28): the human's chosen shape for the home
+  // side, on top of whatever the score is already doing to it.
+  if (side === 'home') {
+    if (m.tactic === 'ATTACK') shift += 0.06;
+    else if (m.tactic === 'DEFEND') shift -= 0.06;
+  }
   if (shift === 0) return 0;
   const dir = side === 'home' ? 1 : -1;
   const roleFactor = p.role === 'back' ? 0.5 : 1;
@@ -246,6 +252,7 @@ export function trySteal(m, defender, carrier, dt) {
         carrier.vx = 0; carrier.vy = 0;
         m.outText = 'FOUL!'; m.outT = 0.9;
         m.whistleFx = true;
+        m.sayFx = 'foul';
         return;
       }
       carrier.hasBall = false;
@@ -253,6 +260,7 @@ export function trySteal(m, defender, carrier, dt) {
       defender.hasBall = true;
       m.ball.lastTouch = defender.team;
       m.outText = 'TACKLE!'; m.outT = 0.8;
+      m.sayFx = 'tackle';
     }
   }
 }

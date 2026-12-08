@@ -64,8 +64,9 @@ export function stageCover(m) {
   snapCamera(m, VIEW.w / 2, VIEW.h / 2, 1.0);
 }
 
-// Shot 2 — the goal moment: ball crossing the right goal line, GOOOL! banner,
-// confetti, the away keeper on the ground, the scorer celebrating.
+// Shot 2 — the instant replay: the same goal moment as before, but framed
+// the way the game now shows it back — letterbox bars, the REPLAY tag and
+// the scorer's name in the lower bar, the ball a frame from the net.
 export function stageGoal(m) {
   m.phase = 'goal'; m.phaseT = 0;
   m.scoreHome = 2; m.scoreAway = 1;
@@ -86,21 +87,22 @@ export function stageGoal(m) {
   scorer.celebrate = 99;
   m.active = scorer;
   m.ball.owner = null;
-  m.ball.x = PITCH.x + PITCH.w + 10; m.ball.y = PITCH.y + PITCH.h / 2 - 8; m.ball.z = 0;
+  m.ball.x = PITCH.x + PITCH.w - 4; m.ball.y = PITCH.y + PITCH.h / 2 - 8; m.ball.z = 0;
   m.ball.vx = 300; m.ball.vy = 0; m.ball.vz = 0;
   m.ball.trail = [];
   for (let i = 1; i <= 10; i++) {
     m.ball.trail.push({ x: m.ball.x - i * 14, y: m.ball.y + i * 0.5, z: 0 });
   }
-  m.banner = 'GOOOL!'; m.bannerSub = 'KITO #9 — EMBER STRIKERS LEAD 2-1';
-  m.bannerColor = '#ffb703'; m.bannerT = 1;
+  m.banner = null;
+  m.replay = { frames: [], dur: 1.9, side: 'home', scorer: 'KITO #9', score: '2 - 1' };
+  m.replayActive = true;
+  m.netFx = { side: 'right', t: 0.3 };
   m.scorer = scorer;
   burstConfetti(m, PITCH.x + PITCH.w - 120, PITCH.y + 120);
   m.crowdExcite = 1;
   m.shake = 0.4;
-  // Tight on the goalmouth: ball in the net, keeper down, scorer big.
-  // Camera centre sits above the goal line so the ball lands below the
-  // GOOOL! band instead of dimming behind it.
+  // Tight on the goalmouth: ball about to ripple the net, keeper down,
+  // scorer big — all inside the replay letterbox.
   snapCamera(m, PITCH.x + PITCH.w - 100, PITCH.y + PITCH.h / 2 - 60, 1.55);
 }
 
@@ -158,8 +160,10 @@ export function stageFullTime(m) {
   m.stats.savesHome = 4; m.stats.savesAway = 6;
   m.stats.cornersHome = 6; m.stats.cornersAway = 3;
   m.stats.foulsHome = 8; m.stats.foulsAway = 11;
-  m.stats.goalsHome = ['Kito', 'Kito', 'Senja'];
-  m.stats.goalsAway = ['Jaka', 'Tio'];
+  m.stats.goalsHome = [
+    { name: 'Kito', min: 23 }, { name: 'Kito', min: 67 }, { name: 'Senja', min: 81 },
+  ];
+  m.stats.goalsAway = [{ name: 'Jaka', min: 12 }, { name: 'Tio', min: 74 }];
   m.possession.home = 58; m.possession.away = 42;
   m.grade = 'A';
   m.confetti = [];
