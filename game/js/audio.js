@@ -3,6 +3,7 @@
 let ctx = null;
 let master = null;
 let crowdGain = null;
+let swellUntil = 0; // crowd swells (cheer/gasp) own the gain until this time
 
 export function ensureAudio(muted) {
   if (ctx) { if (master) master.gain.value = muted ? 0 : 0.5; return; }
@@ -82,11 +83,32 @@ export function sfxPost() {
 export function sfxCheer() {
   if (!ctx || !crowdGain) return;
   const t0 = ctx.currentTime;
+  swellUntil = t0 + 2.2;
   crowdGain.gain.cancelScheduledValues(t0);
   crowdGain.gain.setValueAtTime(0.05, t0);
   crowdGain.gain.linearRampToValueAtTime(0.5, t0 + 0.15);
   crowdGain.gain.exponentialRampToValueAtTime(0.05, t0 + 2.2);
   noiseBurst(1.4, 0.25, 1400);
+}
+
+// The sharp intake of breath when a shot whistles just past the post.
+export function sfxGasp() {
+  if (!ctx || !crowdGain) return;
+  const t0 = ctx.currentTime;
+  swellUntil = t0 + 0.9;
+  crowdGain.gain.cancelScheduledValues(t0);
+  crowdGain.gain.setValueAtTime(0.05, t0);
+  crowdGain.gain.linearRampToValueAtTime(0.3, t0 + 0.08);
+  crowdGain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.9);
+  noiseBurst(0.5, 0.16, 900);
+}
+
+// The crowd bed breathes with the game: louder when the ball is near a
+// goal or the crowd is excited. Swells (cheer/gasp) take precedence.
+export function setCrowdIntensity(x) {
+  if (!ctx || !crowdGain) return;
+  if (ctx.currentTime < swellUntil) return;
+  crowdGain.gain.setTargetAtTime(0.05 + x * 0.09, ctx.currentTime, 0.4);
 }
 
 export function sfxSave() {

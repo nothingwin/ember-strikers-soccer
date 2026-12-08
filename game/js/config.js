@@ -100,7 +100,7 @@ export const CROWD = { top: 150, bottom: 150, left: 34, right: 34, jump: 9 };
 export const SHOT_SCENES = {
   1: 'cover-midfield-battle',
   2: 'goal-moment',
-  3: 'long-range-strike',
+  3: 'corner-kick-cross',
   4: 'full-time-table',
 };
 

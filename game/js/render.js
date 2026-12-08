@@ -23,7 +23,12 @@ function crowdDots(ctx, m, seedBase, x0, y0, w, h, count, t) {
     const jump = m.crowdExcite > 0
       ? Math.abs(Math.sin(t * 9 + i * 0.7)) * CROWD.jump * m.crowdExcite : 0;
     const color = PALETTE.crowdDot[i % PALETTE.crowdDot.length];
-    const px = x0 + 4 + fx * (w - 8), py = y0 + 4 + fy * (h - 8) - jump;
+    const px = x0 + 4 + fx * (w - 8);
+    // A slow Mexican wave rolls through the stands — frozen solid on the
+    // staged screenshot frames so those stay pixel-stable.
+    const wave = m.cam.frozen ? 0
+      : Math.max(0, Math.sin(px * 0.045 - t * 2.6)) * 2.2 * (0.35 + m.crowdExcite);
+    const py = y0 + 4 + fy * (h - 8) - jump - wave;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(px, py, 2.6, 0, Math.PI * 2);
@@ -100,21 +105,28 @@ export function drawPitch(ctx, m) {
 }
 
 // Goals: white frame plus a net drawn as a fine grid, set outside the line.
-export function drawGoals(ctx) {
+export function drawGoals(ctx, m) {
   const gy = PITCH.y + PITCH.h / 2;
   for (const side of ['left', 'right']) {
     const gx = side === 'left' ? PITCH.x : PITCH.x + PITCH.w;
     const dir = side === 'left' ? -1 : 1;
+    // Net ripple: for about a second after a goal, the scored-in net
+    // bulges and settles, as if the ball is still shaking it.
+    let bulge = 0;
+    if (m && m.netFx && m.netFx.side === side) {
+      bulge = Math.sin(m.netFx.t * 30) * 4.5 * Math.max(0, 1 - m.netFx.t / 1.1);
+    }
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fillRect(Math.min(gx, gx + dir * PITCH.goalDepth), gy - PITCH.goalHalf, PITCH.goalDepth, PITCH.goalHalf * 2);
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const y = gy - PITCH.goalHalf + (i * PITCH.goalHalf * 2) / 4;
-      ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + dir * PITCH.goalDepth, y); ctx.stroke();
+      const taper = 1 - Math.abs(y - gy) / PITCH.goalHalf;
+      ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + dir * (PITCH.goalDepth + bulge * taper), y); ctx.stroke();
     }
     for (let i = 0; i <= 4; i++) {
-      const x = gx + dir * (i * PITCH.goalDepth) / 4;
+      const x = gx + dir * ((i * PITCH.goalDepth) / 4 + bulge * (i / 4));
       ctx.beginPath(); ctx.moveTo(x, gy - PITCH.goalHalf); ctx.lineTo(x, gy + PITCH.goalHalf); ctx.stroke();
     }
     ctx.strokeStyle = '#f8f9fa';
@@ -307,7 +319,7 @@ export function drawConfetti(ctx, m) {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(c.rot);
-    ctx.fillStyle = colors[c.i % colors.length];
+    ctx.fillStyle = c.color || colors[c.i % colors.length];
     ctx.fillRect(-3, -1.5, 6, 3);
     ctx.restore();
   }
@@ -338,6 +350,14 @@ export function drawHud(ctx, m) {
   ctx.font = '13px system-ui, sans-serif';
   ctx.fillText(HOME_TEAM.name, VIEW.w / 2 - 118, 50);
   ctx.fillText(AWAY_TEAM.name, VIEW.w / 2 + 118, 50);
+  // Match-mode tag, right end of the scoreboard.
+  if (m.mode && m.mode !== 'FULL') {
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(m.mode === 'BLITZ' ? 'BLITZ' : 'GOLDEN GOAL', VIEW.w / 2 + 248, 50);
+    ctx.textAlign = 'center';
+  }
 
   // Stamina bar of the active player, bottom-left.
   const p = m.active;
@@ -393,8 +413,8 @@ export function drawNotice(ctx, m) {
   ctx.restore();
 }
 
-// Menu screen: title, how to play, difficulty picker.
-export function drawMenu(ctx, m, selectedDiff) {
+// Menu screen: title, how to play, difficulty picker, match-mode picker.
+export function drawMenu(ctx, m, selectedDiff, selectedMode) {
   ctx.fillStyle = 'rgba(10,14,24,0.88)';
   ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   ctx.textAlign = 'center';
@@ -427,12 +447,28 @@ export function drawMenu(ctx, m, selectedDiff) {
     ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.fillText(`${i + 1} · ${k}`, x, 408);
   });
+  const modes = [
+    ['FULL', "FULL 90'"], ['BLITZ', "BLITZ 30'"], ['GOLDEN', 'GOLDEN GOAL'],
+  ];
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillStyle = '#c8d2e0';
+  ctx.fillText('MATCH MODE — press 4, 5 or 6', VIEW.w / 2, 458);
+  modes.forEach(([key, label], i) => {
+    const x = VIEW.w / 2 - 210 + i * 210;
+    const sel = (selectedMode || 'FULL') === key;
+    ctx.fillStyle = sel ? PALETTE.accent : 'rgba(255,255,255,0.12)';
+    roundRect(ctx, x - 90, 470, 180, 34, 8);
+    ctx.fill();
+    ctx.fillStyle = sel ? '#10182b' : '#ffffff';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText(`${i + 4} · ${label}`, x, 488);
+  });
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText('Press ENTER to kick off', VIEW.w / 2, 480);
+  ctx.fillText('Press ENTER to kick off', VIEW.w / 2, 540);
   ctx.fillStyle = '#8b98ad';
   ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText('90 minutes, about three real minutes · level at full-time goes to penalties', VIEW.w / 2, 516);
+  ctx.fillText('90 minutes, about three real minutes · level at full-time goes to penalties', VIEW.w / 2, 572);
 }
 
 // Full-time screen: big final score, stats table, grade, play-again prompt.
@@ -457,30 +493,39 @@ export function drawFullTime(ctx, m) {
     ['Pass accuracy', `${m.stats.passesHome ? Math.round((m.stats.passOkHome / m.stats.passesHome) * 100) : 0}%`,
       `${m.stats.passesAway ? Math.round((m.stats.passOkAway / m.stats.passesAway) * 100) : 0}%`],
     ['Saves', m.stats.savesHome, m.stats.savesAway],
+    ['Corners', m.stats.cornersHome, m.stats.cornersAway],
+    ['Fouls', m.stats.foulsHome, m.stats.foulsAway],
     ['Possession', `${possessionPct(m)}%`, `${100 - possessionPct(m)}%`],
   ];
   ctx.font = 'bold 17px system-ui, sans-serif';
-  const x0 = VIEW.w / 2 - 260, y0 = 250;
+  const x0 = VIEW.w / 2 - 260, y0 = 238;
   ctx.fillStyle = '#8b98ad';
   ctx.fillText('EMBER', x0 + 60, y0);
   ctx.fillText('ASH', x0 + 460, y0);
   rows.forEach((r, i) => {
-    const y = y0 + 34 + i * 32;
+    const y = y0 + 34 + i * 28;
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.02)';
-    ctx.fillRect(x0, y - 16, 520, 30);
+    ctx.fillRect(x0, y - 14, 520, 26);
     ctx.fillStyle = '#c8d2e0';
     ctx.fillText(r[0], VIEW.w / 2, y);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(String(r[1]), x0 + 60, y);
     ctx.fillText(String(r[2]), x0 + 460, y);
   });
+  // Possession bar under the table: home share in ember, away in blue.
+  const barY = y0 + 34 + rows.length * 28 + 8;
+  const homeW = Math.round(520 * (possessionPct(m) / 100));
+  ctx.fillStyle = '#e8491d';
+  ctx.fillRect(x0, barY, homeW, 9);
+  ctx.fillStyle = '#5b7db4';
+  ctx.fillRect(x0 + homeW, barY, 520 - homeW, 9);
   const mom = manOfMatch(m);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillText(`Player of the match: ${mom.name} (#${mom.num})`, VIEW.w / 2, y0 + 34 + rows.length * 32 + 22);
+  ctx.fillText(`Player of the match: ${mom.name} (#${mom.num})`, VIEW.w / 2, barY + 40);
   ctx.fillStyle = PALETTE.accent;
   ctx.font = 'bold 40px system-ui, sans-serif';
-  ctx.fillText(`GRADE ${m.grade || '—'}`, VIEW.w / 2, y0 + 34 + rows.length * 32 + 66);
+  ctx.fillText(`GRADE ${m.grade || '—'}`, VIEW.w / 2, barY + 84);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 20px system-ui, sans-serif';
   ctx.fillText('Press ENTER to play again', VIEW.w / 2, VIEW.h - 52);
@@ -493,7 +538,7 @@ export function drawPenalties(ctx, m) {
   applyCamera(ctx, m);
   drawStands(ctx, m, 0);
   drawPitch(ctx, m);
-  drawGoals(ctx);
+  drawGoals(ctx, m);
   const gy = PITCH.y + PITCH.h / 2;
   const spotX = PITCH.x + 84;
   // Kicker at the spot, keeper on the line.
@@ -532,12 +577,12 @@ export function drawPenalties(ctx, m) {
 
 // One full frame: world (under the action camera), then HUD and overlays
 // in screen space so the scoreboard never zooms away.
-export function drawGame(ctx, m, t, selectedDiff) {
+export function drawGame(ctx, m, t, selectedDiff, selectedMode) {
   ctx.save();
   applyCamera(ctx, m);
   drawStands(ctx, m, t);
   drawPitch(ctx, m);
-  drawGoals(ctx);
+  drawGoals(ctx, m);
   const all = [...m.away, ...m.home];
   all.sort((a, b) => a.y - b.y);
   for (const p of all) drawPlayer(ctx, m, p, p === m.active && m.phase !== 'menu', t);
@@ -549,7 +594,7 @@ export function drawGame(ctx, m, t, selectedDiff) {
   drawHud(ctx, m);
   drawNotice(ctx, m);
   drawBanner(ctx, m);
-  if (m.phase === 'menu') drawMenu(ctx, m, selectedDiff);
+  if (m.phase === 'menu') drawMenu(ctx, m, selectedDiff, selectedMode);
   if (m.phase === 'fulltime') drawFullTime(ctx, m);
   if (m.phase === 'penalties') drawPenalties(ctx, m);
   if (m.paused && m.phase === 'play') {

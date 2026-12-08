@@ -104,40 +104,47 @@ export function stageGoal(m) {
   snapCamera(m, PITCH.x + PITCH.w - 100, PITCH.y + PITCH.h / 2 - 60, 1.55);
 }
 
-// Shot 3 — the long-range strike: ball high in the air with a trail, the
-// keeper diving, the shooter's stamina bar visible in the HUD.
-export function stageStrike(m) {
+// Shot 3 — the corner kick: an inswinger from the bottom-right corner is
+// dropping into a packed six-yard box at head height, the keeper coming
+// out through traffic, the striker (active, gold ring) about to meet it.
+export function stageCorner(m) {
   m.phase = 'play'; m.phaseT = 0;
   m.scoreHome = 1; m.scoreAway = 1;
-  m.clockMinutes = 54; m.clockSeconds = 8;
+  m.clockMinutes = 83; m.clockSeconds = 17;
+  m.stats.cornersHome = 5; m.stats.cornersAway = 2;
   place(m.home[0], 0.05, 0.50);
-  place(m.home[1], 0.32, 0.74);
-  place(m.home[2], 0.58, 0.28);
-  place(m.home[3], 0.64, 0.58);
-  place(m.home[4], 0.66, 0.50);
-  place(m.away[0], 0.94, 0.50);
-  place(m.away[1], 0.72, 0.30);
-  place(m.away[2], 0.60, 0.66);
-  place(m.away[3], 0.76, 0.62);
-  place(m.away[4], 0.58, 0.44);
-  const shooter = m.home[4];
-  m.active = shooter;
-  shooter.stamina = 34; // tired after the sprint that set this up
-  const keeper = m.away[0];
-  keeper.dive = 99;
-  keeper.diveX = 40; keeper.diveY = -260;
-  keeper.x = PITCH.x + PITCH.w - 34; keeper.y = PITCH.y + PITCH.h / 2 - 44;
+  place(m.home[1], 0.55, 0.50);
+  place(m.home[2], 0.90, 0.62); // attacking the cross
+  place(m.home[3], 0.995, 0.97); // the taker, still in the corner arc
+  place(m.home[4], 0.93, 0.46); // striker at the near post
+  place(m.away[0], 0.955, 0.53); // keeper coming out to claim
+  place(m.away[1], 0.915, 0.43); // marking the striker
+  place(m.away[2], 0.885, 0.65);
+  place(m.away[3], 0.80, 0.33);
+  place(m.away[4], 0.78, 0.70);
+  const striker = m.home[4];
+  m.active = striker;
+  striker.stamina = 57;
   m.ball.owner = null;
-  m.ball.x = pitchX(0.85); m.ball.y = pitchY(0.44); m.ball.z = 78;
-  m.ball.vx = 620; m.ball.vy = -40; m.ball.vz = 60;
+  m.ball.x = pitchX(0.905); m.ball.y = pitchY(0.55); m.ball.z = 62;
+  m.ball.vx = 300; m.ball.vy = -30; m.ball.vz = -40;
+  // The inswinger's path: a quadratic arc back to the corner flag, the
+  // ball climbing off the taker's boot then dipping toward the box.
+  const cx = pitchX(0.995), cy = pitchY(0.97);
+  const qx = pitchX(0.99), qy = pitchY(0.60);
   m.ball.trail = [];
   for (let i = 1; i <= 14; i++) {
-    m.ball.trail.push({ x: m.ball.x - i * 16, y: m.ball.y + i * 3, z: Math.max(0, 78 - i * 6) });
+    const f = i / 14;
+    const x = (1 - f) * (1 - f) * m.ball.x + 2 * (1 - f) * f * qx + f * f * cx;
+    const y = (1 - f) * (1 - f) * m.ball.y + 2 * (1 - f) * f * qy + f * f * cy;
+    m.ball.trail.push({ x, y, z: Math.max(0, 62 * (1 - f) - 10 * Math.sin(f * Math.PI)) });
   }
-  m.crowdExcite = 0.5;
+  m.outText = 'CORNER KICK'; m.outT = 1.4;
+  m.crowdExcite = 0.8;
   m.confetti = [];
-  // Tight on the shooter and the goal: ball big mid-flight, keeper diving.
-  snapCamera(m, pitchX(0.78), pitchY(0.47), 1.45);
+  // Tight on the box: the corner arc bottom-right, the cross mid-flight,
+  // the pack and the keeper all in frame.
+  snapCamera(m, pitchX(0.90), pitchY(0.57), 1.6);
 }
 
 // Shot 4 — full-time: big final score, the stats table, a grade, play again.
@@ -149,6 +156,8 @@ export function stageFullTime(m) {
   m.stats.passesHome = 87; m.stats.passesAway = 64;
   m.stats.passOkHome = 71; m.stats.passOkAway = 45;
   m.stats.savesHome = 4; m.stats.savesAway = 6;
+  m.stats.cornersHome = 6; m.stats.cornersAway = 3;
+  m.stats.foulsHome = 8; m.stats.foulsAway = 11;
   m.stats.goalsHome = ['Kito', 'Kito', 'Senja'];
   m.stats.goalsAway = ['Jaka', 'Tio'];
   m.possession.home = 58; m.possession.away = 42;
@@ -162,7 +171,7 @@ export function stageFullTime(m) {
 export function stageShot(m, n) {
   if (n === 1) { stageCover(m); return true; }
   if (n === 2) { stageGoal(m); return true; }
-  if (n === 3) { stageStrike(m); return true; }
+  if (n === 3) { stageCorner(m); return true; }
   if (n === 4) { stageFullTime(m); return true; }
   return false;
 }

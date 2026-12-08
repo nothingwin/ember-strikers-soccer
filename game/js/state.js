@@ -26,6 +26,8 @@ export function makeMatch(difficultyKey) {
   const away = AWAY_TEAM.players.map((d, i) => makePlayer(AWAY_TEAM, d, i, false));
   return {
     rng, difficultyKey,
+    mode: 'FULL', // FULL | BLITZ | GOLDEN — picked on the menu (keys 4/5/6)
+    matchMinutes: MATCH.fullMinutes,
     phase: 'menu', // menu | kickoff | play | goal | halftime | fulltime | penalties | shootoutEnd
     phaseT: 0,
     clockMinutes: 0, clockSeconds: 0,
@@ -41,6 +43,7 @@ export function makeMatch(difficultyKey) {
     stats: {
       shotsHome: 0, shotsAway: 0, passesHome: 0, passesAway: 0,
       passOkHome: 0, passOkAway: 0, savesHome: 0, savesAway: 0,
+      cornersHome: 0, cornersAway: 0, foulsHome: 0, foulsAway: 0,
       goalsHome: [], goalsAway: [],
     },
     scorer: null, conceding: null,

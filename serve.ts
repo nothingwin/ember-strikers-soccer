@@ -41,5 +41,5 @@ const server = createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Ember Strikers served at http://${HOST}:${PORT}/`);
-  console.log(`Staged shots: ?shot=1 cover · ?shot=2 goal · ?shot=3 strike · ?shot=4 full-time`);
+  console.log(`Staged shots: ?shot=1 cover · ?shot=2 goal · ?shot=3 corner · ?shot=4 full-time`);
 });

@@ -14,15 +14,29 @@ export function stepBall(m, dt) {
   const b = m.ball;
   if (b.owner) {
     b.x = b.owner.x; b.y = b.owner.y - 6; b.z = 0;
-    b.vx = 0; b.vy = 0; b.vz = 0;
+    b.vx = 0; b.vy = 0; b.vz = 0; b.spin = 0;
     b.trail.push({ x: b.x, y: b.y, z: 0 });
   } else {
     b.vx *= Math.pow(SPEED.ballRoll, dt * 60);
     b.vy *= Math.pow(SPEED.ballRoll, dt * 60);
+    // Swerve: a spinning ball in the air bends sideways, banana-shot style.
+    if (b.z > 0 && b.spin) {
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      b.vx += (-b.vy / sp) * b.spin * dt;
+      b.vy += (b.vx / sp) * b.spin * dt;
+    }
     if (b.z > 0 || b.vz !== 0) {
       b.vz -= SPEED.gravity * dt;
       b.z += b.vz * dt;
-      if (b.z <= 0) { b.z = 0; b.vz = 0; }
+      if (b.z <= 0) {
+        b.z = 0;
+        // A hard landing bounces once, losing pace; a soft one settles.
+        if (b.vz < -170) {
+          b.vz = -b.vz * 0.42;
+          b.vx *= 0.82; b.vy *= 0.82;
+          if (b.vz < 90) b.vz = 0;
+        } else b.vz = 0;
+      }
     }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -101,12 +115,16 @@ export function separate(players) {
   }
 }
 
-// Ball out of play anywhere but the goal mouths: report which side it left.
+// Ball out of play: report HOW it left, so the restart can be a real set
+// piece. 'end-left' / 'end-right' = crossed a goal line outside the mouth
+// (or over the bar) — corner or goal kick by who touched it last.
+// 'touchline' = crossed a side line — a throw-in.
 export function outOfBounds(m) {
   const b = m.ball;
   if (b.owner) return null;
-  if (b.x < PITCH.x - 4 || b.x > PITCH.x + PITCH.w + 4) return 'side';
-  if (b.y < PITCH.y - 4 || b.y > PITCH.y + PITCH.h + 4) return 'side';
+  if (b.x < PITCH.x - 4) return 'end-left';
+  if (b.x > PITCH.x + PITCH.w + 4) return 'end-right';
+  if (b.y < PITCH.y - 4 || b.y > PITCH.y + PITCH.h + 4) return 'touchline';
   return null;
 }
 
