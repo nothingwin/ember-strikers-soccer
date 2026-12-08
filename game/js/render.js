@@ -1,8 +1,12 @@
 // All drawing: pitch, stands, players, ball, HUD, banners and screens.
 // One canvas, no images — every pixel is drawn from the state each frame.
+// Screens: menu, kickoff lineup card, halftime team talk, penalties,
+// full-time table with the CUP RUN trophy, instant-replay chrome, rain
+// and the live stats overlay.
 import { VIEW, PITCH, PALETTE, CROWD, STAMINA, HOME_TEAM, AWAY_TEAM } from './config.js';
 import { clockText, possessionPct, manOfMatch } from './state.js';
 import { applyCamera } from './camera.js';
+import { drawStatsOverlay } from './overlay.js';
 
 export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -522,6 +526,29 @@ export function drawFullTime(ctx, m) {
   const hasScorers = m.stats.goalsHome.length > 0 || m.stats.goalsAway.length > 0;
   const compact = !!m.cupNote && hasScorers;
   let y = 92;
+  // The trophy: a gold cup drawn beside the header when the home side
+  // has just lifted it — the tournament's payoff, visible at a glance.
+  if (m.cupNote === 'champion') {
+    const tx = VIEW.w / 2 - 215, ty = 66;
+    ctx.save();
+    ctx.strokeStyle = '#b8860b';
+    ctx.fillStyle = '#ffd166';
+    ctx.lineWidth = 2;
+    // Bowl.
+    ctx.beginPath();
+    ctx.moveTo(tx - 20, ty);
+    ctx.quadraticCurveTo(tx - 20, ty + 26, tx, ty + 26);
+    ctx.quadraticCurveTo(tx + 20, ty + 26, tx + 20, ty);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Handles.
+    ctx.beginPath(); ctx.arc(tx - 22, ty + 10, 8, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx + 22, ty + 10, 8, Math.PI * 1.5, Math.PI * 0.5); ctx.stroke();
+    // Stem and base.
+    ctx.fillRect(tx - 3, ty + 26, 6, 10);
+    ctx.fillRect(tx - 14, ty + 36, 28, 6);
+    ctx.restore();
+  }
   ctx.fillStyle = PALETTE.accent;
   ctx.font = 'bold 46px system-ui, sans-serif';
   ctx.fillText('FULL TIME', VIEW.w / 2, y);
@@ -817,6 +844,7 @@ export function drawGame(ctx, m, t, selectedDiff, selectedMode, selectedWeather)
   drawLights(ctx, m);
   ctx.restore();
   drawHud(ctx, m);
+  drawStatsOverlay(ctx, m);
   drawNotice(ctx, m);
   drawCommentary(ctx, m);
   drawBanner(ctx, m);

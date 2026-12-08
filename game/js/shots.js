@@ -61,6 +61,15 @@ export function stageCover(m) {
   }
   m.crowdExcite = 0.6;
   m.confetti = [];
+  // The live stats panel (T) is open: the cover shows the match data
+  // alongside the play — shots, accuracy, corners, fouls, possession.
+  m.statsOpen = true;
+  m.stats.shotsHome = 5; m.stats.shotsAway = 3;
+  m.stats.passesHome = 34; m.stats.passesAway = 22;
+  m.stats.passOkHome = 28; m.stats.passOkAway = 15;
+  m.stats.cornersHome = 2; m.stats.cornersAway = 1;
+  m.stats.foulsHome = 3; m.stats.foulsAway = 4;
+  m.possession.home = 58; m.possession.away = 42;
   snapCamera(m, VIEW.w / 2, VIEW.h / 2, 1.0);
 }
 
@@ -111,6 +120,8 @@ export function stageGoal(m) {
 // out through traffic, the striker (active, gold ring) about to meet it.
 export function stageCorner(m) {
   m.phase = 'play'; m.phaseT = 0;
+  m.weather = 'RAIN'; // the corner comes in through the rain: streaks,
+  // splashes and a darker wet pitch on top of the set piece
   m.scoreHome = 1; m.scoreAway = 1;
   m.clockMinutes = 83; m.clockSeconds = 17;
   m.stats.cornersHome = 5; m.stats.cornersAway = 2;
@@ -149,9 +160,12 @@ export function stageCorner(m) {
   snapCamera(m, pitchX(0.90), pitchY(0.57), 1.6);
 }
 
-// Shot 4 — full-time: big final score, the stats table, a grade, play again.
+// Shot 4 — full-time: the CUP RUN final, won 3-2 — gold trophy beside
+// the header, the champions line, scorers with minutes, the stats table,
+// a grade, play again.
 export function stageFullTime(m) {
   m.phase = 'fulltime'; m.phaseT = 0;
+  m.cup = 'FINAL'; m.cupNote = 'champion';
   m.scoreHome = 3; m.scoreAway = 2;
   m.clockMinutes = 90; m.clockSeconds = 0;
   m.stats.shotsHome = 14; m.stats.shotsAway = 9;

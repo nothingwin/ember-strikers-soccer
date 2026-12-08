@@ -1,5 +1,7 @@
 // Match state: everything about a game that is not drawing or sound.
 // One object per match, built fresh at kickoff so restarts are clean.
+// Carries the CUP RUN stage, the weather, the replay buffer and the
+// live-stats overlay flag alongside the score, clock and stats.
 import { PITCH, FORMATION, KICKOFF_SPOTS, MATCH, STAMINA, HOME_TEAM, AWAY_TEAM } from './config.js';
 import { makeRng, GAME_SEED, hashSeed } from './rng.js';
 import { makeCamera } from './camera.js';
@@ -57,6 +59,7 @@ export function makeMatch(difficultyKey) {
     outText: null, outT: 0,
     comm: null, // commentary ticker line { text, t } — see commentary.js
     commLate: false, // the late-game line is said once per match
+    statsOpen: false, // live stats overlay (T) — see overlay.js
     rec: [], // rolling snapshot buffer of open play, feeds the goal replay    replay: null, // { frames, dur, side, scorer } while a replay is queued
     replayActive: false,
     kickoffLong: false, // first kickoff only: longer, with the lineup card

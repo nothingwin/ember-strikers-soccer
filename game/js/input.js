@@ -16,6 +16,7 @@ const KEYMAP = {
   ShiftLeft: 'sprint', ShiftRight: 'sprint',
   Space: 'pass', KeyX: 'shoot', KeyK: 'shoot',
   KeyQ: 'switchPrev', KeyE: 'switchNext', Tab: 'switchNext',
+  KeyT: 'stats',
   KeyP: 'pause', KeyM: 'mute', KeyR: 'restart',
   Enter: 'confirm',
   Digit1: 'diff1', Digit2: 'diff2', Digit3: 'diff3',

@@ -1,5 +1,7 @@
-// Ember Strikers — game loop: phases, human control, goals, penalties.
-// Everything mutable lives in the match state (state.js); this file drives it.
+// Ember Strikers — game loop: phases, human control, goals, penalties,
+// instant replays, the CUP RUN ladder, rain weather, halftime team talks
+// and the live stats overlay. Everything mutable lives in the match state
+// (state.js); this file drives it.
 import { VIEW, PITCH, SPEED, STAMINA, MATCH, DIFFICULTY } from './config.js';
 import { makeMatch, resetKickoff, advanceClock, clockText, gradeMatch, makePenalties } from './state.js';
 import { stepBall, bouncePosts, keepOnPitch, separate, outOfBounds, dist, clamp } from './physics.js';
@@ -626,6 +628,11 @@ function handleActions(actions) {
     if (a === 'mute') {
       m.muted = !m.muted;
       ensureAudio(m.muted);
+      continue;
+    }
+    if (a === 'stats') {
+      m.statsOpen = !m.statsOpen;
+      sfxClick();
       continue;
     }
     if (m.phase === 'menu') {
